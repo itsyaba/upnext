@@ -47,7 +47,26 @@ pub fn now() -> f64 {
 
 impl State {
     pub fn load() -> State {
-        std::fs::read_to_string(state_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        let mut st: State =
+            std::fs::read_to_string(state_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        st.migrate();
+        st
+    }
+
+    /// "S03-11 Fire force" files used to parse as movies ("movie|s0311fireforce…");
+    /// move their progress onto the episode key ("fireforce|S03E011").
+    fn migrate(&mut self) {
+        let old: Vec<String> = self.progress.keys().filter(|k| legacy_episode_key(k).is_some()).cloned().collect();
+        for k in old {
+            let new = legacy_episode_key(&k).unwrap();
+            let rec = self.progress.remove(&k).unwrap();
+            match self.progress.get(&new) {
+                Some(cur) if cur.updated >= rec.updated => {}
+                _ => {
+                    self.progress.insert(new, rec);
+                }
+            }
+        }
     }
 
     pub fn save(&self) {
@@ -107,6 +126,16 @@ impl State {
     }
 }
 
+fn legacy_episode_key(k: &str) -> Option<String> {
+    let rest = k.strip_prefix("movie|s")?;
+    let (digits, show) = rest.split_at_checked(4)?;
+    if !digits.bytes().all(|b| b.is_ascii_digit()) || show.is_empty() || !show.as_bytes()[0].is_ascii_alphabetic() {
+        return None;
+    }
+    let show = show.strip_suffix("t4tsacc").unwrap_or(show);
+    Some(format!("{show}|S{}E{:03}", &digits[..2], digits[2..].parse::<u32>().ok()?))
+}
+
 fn uri_to_path(uri: &str) -> std::path::PathBuf {
     let raw = uri.strip_prefix("file://").unwrap_or(uri);
     Path::new(&*percent_decode_str(raw).decode_utf8_lossy()).to_path_buf()
@@ -160,6 +189,7 @@ pub fn read_vlc() -> Option<Vec<(String, i64)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse::parse;
 
     #[test]
     fn qt_list() {
@@ -176,5 +206,14 @@ mod tests {
             uri_to_path("file:///x/%5B%CE%9BV%5D%20Ep-09.mkv"),
             std::path::PathBuf::from("/x/[ΛV] Ep-09.mkv")
         );
+    }
+
+    #[test]
+    fn legacy_keys_match_new_parse() {
+        let new = parse("S03-11 Fire force [Dual] [720p] T4TSA.cc.mkv", "").unwrap().pkey();
+        assert_eq!(legacy_episode_key("movie|s0311fireforcet4tsacc").as_deref(), Some(new.as_str()));
+        let new = parse("S03_19_Fire_Force_720p_HEVC_10bit_Opus_Dual_T4TSA_cc.mkv", "").unwrap().pkey();
+        assert_eq!(legacy_episode_key("movie|s0319fireforce").as_deref(), Some(new.as_str()));
+        assert_eq!(legacy_episode_key("movie|wreckingcrew1968"), None);
     }
 }

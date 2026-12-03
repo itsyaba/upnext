@@ -34,7 +34,7 @@ fn re(s: &str) -> Regex {
 }
 
 static JUNK: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(?i)\b(?:\d{3,4}p|web(?:[ -]?dl|rip)?|blu-?ray|brrip|hdrip|hdtv|dvdrip|x26[45]|h26[45]|hevc|avc|aac\d*|ac3|ddp?\d*|\dch|10 ?bits?|dual|multi|msubs|nf|amzn|dsnp|hmax|atvp|pahe\w*|rarbg|\d+mb)\b.*$")
+    re(r"(?i)\b(?:\d{3,4}p|web(?:[ -]?dl|rip)?|blu-?ray|brrip|hdrip|hdtv|dvdrip|x26[45]|h26[45]|hevc|avc|aac\d*|ac3|ddp?\d*|\dch|10 ?bits?|dual|multi|msubs|nf|amzn|dsnp|hmax|atvp|pahe\w*|rarbg|t4tsa|\d+mb)\b.*$")
 });
 static YEAR: LazyLock<Regex> = LazyLock::new(|| re(r"\b(19[3-9]\d|20\d\d)\b"));
 static AT_PREFIX: LazyLock<Regex> = LazyLock::new(|| re(r"^@[^-\s]*-"));
@@ -47,6 +47,7 @@ static NXNN: LazyLock<Regex> = LazyLock::new(|| re(r"\b(\d{1,2})x(\d{2,3})\b"));
 static EPWORD: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(?i)(?:\bS(?:eason)? ?(\d{1,2}) )?\bEp(?:isode)?[ -]?(\d{1,3})\b(?: ?S(\d{1,2})\b)?")
 });
+static LEAD_SXX: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^S(\d{1,2}) ?[ -] ?(\d{1,3})\b(.+)$"));
 static DASH_NUM: LazyLock<Regex> = LazyLock::new(|| re(r"^(.+?) - (\d{1,3})\b(.*)$"));
 
 fn collapse(s: &str) -> String {
@@ -96,6 +97,10 @@ pub fn parse(filename: &str, folder: &str) -> Option<Parsed> {
     }
     let s = collapse(&SEPS.replace_all(&stem, " "));
 
+    // "S03_13_Fire_Force_720p", "S03-11 Fire force [Dual]"
+    if let Some(c) = LEAD_SXX.captures(&s) {
+        return episode(&c[3], Some(&c[1]), &c[2], "", folder);
+    }
     // "Reacher S03E01 Persuader", "Show 1x05"
     for rx in [&*SXXEYY, &*NXNN] {
         if let Some(c) = rx.captures(&s) {
@@ -178,6 +183,13 @@ mod tests {
     #[test]
     fn leading_number() {
         assert_eq!(ep("01. Cyberpunk Edgerunners [T4TSA.cc].mkv"), ("Cyberpunk Edgerunners".into(), 1, 1, "".into()));
+    }
+
+    #[test]
+    fn leading_season_episode() {
+        assert_eq!(ep("S03_13_Fire_Force_720p_HEVC_10bit_Opus_Dual_T4TSA_cc.mkv"), ("Fire Force".into(), 3, 13, "".into()));
+        assert_eq!(ep("S03-11 Fire force [Dual] [720p] T4TSA.cc.mkv"), ("Fire force".into(), 3, 11, "".into()));
+        assert_eq!(norm("Fire Force"), norm("Fire force"));
     }
 
     #[test]
