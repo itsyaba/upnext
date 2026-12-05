@@ -174,3 +174,129 @@ flowboxchild { padding: 0; background: none; }
 .intro .d7 { animation-delay: 420ms; }
 .intro .d8 { animation-delay: 480ms; }
 .intro .d9 { animation-delay: 540ms; }
+
+/* ── setup ── */
+/* Each step gets its own ambient light, so moving through setup feels like walking between rooms. */
+.setup .ambient { transition: background-color 600ms ease; }
+.setup.step-0 .ambient { background-image: radial-gradient(ellipse farthest-corner at 85% 0%, rgba(255, 61, 90, 0.30), rgba(255, 61, 90, 0) 55%), radial-gradient(ellipse farthest-corner at 0% 100%, rgba(120, 80, 255, 0.18), rgba(120, 80, 255, 0) 50%); }
+.setup.step-1 .ambient { background-image: radial-gradient(ellipse farthest-corner at 10% 0%, rgba(60, 170, 255, 0.24), rgba(60, 170, 255, 0) 55%); }
+.setup.step-2 .ambient { background-image: radial-gradient(ellipse farthest-corner at 90% 100%, rgba(255, 170, 60, 0.20), rgba(255, 170, 60, 0) 55%); }
+.setup.step-3 .ambient { background-image: radial-gradient(ellipse farthest-corner at 50% 0%, rgba(255, 120, 40, 0.24), rgba(255, 120, 40, 0) 55%); }
+.setup.step-4 .ambient { background-image: radial-gradient(ellipse farthest-corner at 50% 110%, rgba(70, 230, 160, 0.22), rgba(70, 230, 160, 0) 60%), radial-gradient(ellipse farthest-corner at 100% 0%, rgba(255, 61, 90, 0.16), rgba(255, 61, 90, 0) 50%); }
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 61, 90, 0.7), 0 0 12px rgba(255, 61, 90, 0.9); }
+  70% { box-shadow: 0 0 0 10px rgba(255, 61, 90, 0), 0 0 12px rgba(255, 61, 90, 0.9); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 61, 90, 0), 0 0 12px rgba(255, 61, 90, 0.9); }
+}
+.brand-dot.pulse { animation: pulse 2s ease-out infinite; }
+
+.step { margin: 72px 56px 24px 56px; }
+.step > .eyebrow { margin-bottom: 14px; }
+.step-title { font-size: 44px; font-weight: 900; letter-spacing: -1.5px; line-height: 1.0; }
+.welcome-title { font-size: 68px; font-weight: 900; letter-spacing: -2.5px; line-height: 0.95; }
+.step-sub { font-size: 16px; color: rgba(255, 255, 255, 0.72); margin-top: 14px; margin-bottom: 30px; }
+.step-body { }
+
+@keyframes step-in {
+  from { opacity: 0; filter: blur(6px); }
+  to { opacity: 1; filter: blur(0); }
+}
+.step > * { animation: step-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.step > :nth-child(2) { animation-delay: 80ms; }
+.step > :nth-child(3) { animation-delay: 160ms; }
+.step > :nth-child(4) { animation-delay: 240ms; }
+.step > :nth-child(5) { animation-delay: 320ms; }
+
+.setup-bar { margin: 8px 56px 28px 56px; }
+.setup-bar carouselindicatorlines { color: white; }
+
+/* welcome demo */
+.demo {
+  padding: 22px 26px; border-radius: 20px;
+  background-color: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+.demo-raw { font-size: 13px; color: rgba(255, 255, 255, 0.42); }
+.demo-arrow { color: #ff3d5a; }
+.demo-show { font-size: 26px; font-weight: 850; letter-spacing: -0.5px; }
+.points { margin-top: 30px; }
+.point-icon {
+  -gtk-icon-size: 18px; min-width: 40px; min-height: 40px; border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.07);
+}
+.point-title { font-weight: 750; font-size: 14px; }
+
+/* pick cards */
+button.pick {
+  padding: 16px 18px; border-radius: 18px;
+  min-height: 118px;
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  transition: background-color 200ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+button.pick:hover { background-color: rgba(255, 255, 255, 0.08); }
+button.pick.picked {
+  background-color: rgba(255, 255, 255, 0.10);
+  border-color: transparent;
+  box-shadow: 0 0 0 2px white, 0 18px 44px rgba(0, 0, 0, 0.45);
+}
+.pick-icon {
+  -gtk-icon-size: 22px; min-width: 44px; min-height: 44px; border-radius: 13px;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+button.pick.picked .pick-icon { background-color: white; color: @ink; }
+.pick-tick {
+  -gtk-icon-size: 14px; min-width: 24px; min-height: 24px; border-radius: 99px;
+  background-color: white; color: @ink;
+  opacity: 0; transition: opacity 200ms ease;
+}
+button.pick.picked .pick-tick { opacity: 1; }
+.pick-title { font-size: 16px; font-weight: 800; }
+.pick-chips { margin-top: 6px; }
+.pick-chip { font-size: 10px; padding: 3px 8px; }
+.chip.hot { background-color: rgba(70, 230, 160, 0.16); color: #7cf0bf; }
+.chip.warn { background-color: rgba(255, 170, 60, 0.16); color: #ffc271; }
+button.pick-browse { background-color: transparent; border: 2px dashed rgba(255, 255, 255, 0.16); }
+button.pick-browse:hover { border-color: rgba(255, 255, 255, 0.4); background-color: rgba(255, 255, 255, 0.03); }
+
+.hint { margin-top: 6px; color: @fog; }
+
+/* ready check */
+.check {
+  margin-top: 18px; padding: 8px; border-radius: 18px;
+  background-color: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.check-head { margin: 10px 12px 6px 12px; }
+.check-row { padding: 10px 12px; }
+.check-title { font-weight: 750; }
+.check-icon { -gtk-icon-size: 14px; min-width: 28px; min-height: 28px; border-radius: 99px; }
+.check-icon.ok { background-color: rgba(70, 230, 160, 0.16); color: #7cf0bf; }
+.check-icon.warn { background-color: rgba(255, 170, 60, 0.16); color: #ffc271; }
+
+/* finale */
+.tally { margin: 6px 0 26px 0; }
+.tally-num { font-size: 120px; font-weight: 900; letter-spacing: -6px; line-height: 0.9; }
+.tally-unit { font-size: 34px; font-weight: 850; letter-spacing: -1px; }
+.wall { margin-bottom: 34px; }
+.title-chip {
+  padding: 9px 14px; border-radius: 99px;
+  background-color: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.title-chip.more { background-color: transparent; border-style: dashed; }
+.title-chip-name { font-weight: 700; font-size: 14px; }
+.title-chip-n { font-size: 11px; color: @fog; }
+@keyframes pop {
+  from { opacity: 0; filter: blur(6px); }
+  to { opacity: 1; filter: blur(0); }
+}
+.reveal .title-chip { animation: pop 600ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; animation-delay: 200ms; }
+.reveal .d1 { animation-delay: 260ms; } .reveal .d2 { animation-delay: 320ms; } .reveal .d3 { animation-delay: 380ms; }
+.reveal .d4 { animation-delay: 440ms; } .reveal .d5 { animation-delay: 500ms; } .reveal .d6 { animation-delay: 560ms; }
+.reveal .d7 { animation-delay: 620ms; } .reveal .d8 { animation-delay: 680ms; } .reveal .d9 { animation-delay: 740ms; }
+.finale-go { padding: 14px 32px; font-size: 16px; }
+.finale-foot { margin-top: 22px; }

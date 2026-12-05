@@ -1,6 +1,7 @@
 mod art;
 mod config;
 mod library;
+mod onboard;
 mod parse;
 mod state;
 mod ui;
@@ -12,9 +13,10 @@ fn main() -> gtk::glib::ExitCode {
             gtk::glib::ExitCode::SUCCESS
         }
         Some("--help" | "-h") => {
-            println!("upnext          open the window\nupnext --list   print shows and what's up next");
+            println!("upnext          open the window\nupnext --setup  walk through setup again\nupnext --list   print shows and what's up next");
             gtk::glib::ExitCode::SUCCESS
         }
-        _ => ui::run(),
+        Some("--setup") => ui::run(true),
+        _ => ui::run(false),
     }
 }

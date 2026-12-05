@@ -113,11 +113,70 @@ pub fn hms(ms: u64) -> String {
 
 /// Parent folder name, unless the file sits directly in a scanned root.
 pub fn folder_hint(p: &Path) -> String {
+    hint_in(p, &cfg().sources())
+}
+
+fn hint_in(p: &Path, roots: &[&Path]) -> String {
     let Some(parent) = p.parent() else { return String::new() };
-    if cfg().sources().contains(&parent) {
+    if roots.contains(&parent) {
         return String::new();
     }
     parent.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+fn is_video(p: &Path) -> bool {
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    VIDEO_EXT.contains(&ext.as_str())
+}
+
+/// Videos under `dir`, looking at most `budget` directory entries so it stays instant on huge drives.
+pub fn count_videos(dir: &Path, budget: usize) -> usize {
+    let (mut seen, mut found, mut stack) = (0, 0, vec![dir.to_path_buf()]);
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            seen += 1;
+            if seen > budget {
+                return found;
+            }
+            if e.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            match e.file_type() {
+                Ok(t) if t.is_dir() => stack.push(e.path()),
+                Ok(t) if t.is_file() && is_video(&e.path()) => found += 1,
+                _ => {}
+            }
+        }
+    }
+    found
+}
+
+/// What a set of folders would show, from filenames alone (no ffprobe): show names with
+/// episode counts, most episodes first, and the number of movies.
+pub fn preview(roots: &[&Path]) -> (Vec<(String, usize)>, usize) {
+    let mut paths = vec![];
+    for r in roots {
+        walk(r, &mut paths);
+    }
+    let mut shows: HashMap<String, (String, HashSet<String>)> = HashMap::new();
+    let mut movies = HashSet::new();
+    for p in paths.iter().filter(|p| is_video(p)) {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        let Some(info) = parse(&name, &hint_in(p, roots)) else { continue };
+        match info.kind {
+            Kind::Episode { .. } => {
+                shows.entry(info.key.clone()).or_insert_with(|| (info.show.clone(), HashSet::new())).1.insert(info.pkey());
+            }
+            Kind::Movie if p.metadata().is_ok_and(|m| m.len() >= MIN_MOVIE_BYTES) => {
+                movies.insert(info.key);
+            }
+            Kind::Movie => {}
+        }
+    }
+    let mut v: Vec<(String, usize)> = shows.into_values().map(|(n, eps)| (n, eps.len())).collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    (v, movies.len())
 }
 
 fn probe(path: &Path) -> u64 {
@@ -155,8 +214,7 @@ pub fn scan(cache: &mut HashMap<String, u64>) -> Vec<VFile> {
     }
     let mut out = vec![];
     for p in paths {
-        let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if !VIDEO_EXT.contains(&ext.as_str()) {
+        if !is_video(&p) {
             continue;
         }
         let Ok(meta) = p.metadata() else { continue };

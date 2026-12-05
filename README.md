@@ -24,9 +24,17 @@ git clone https://github.com/itsyaba/upnext && cd upnext
 ./install.sh
 ```
 
-## Configure
+## Setup
 
-The first run writes `~/.config/upnext/config.json`:
+The first launch opens a short setup:
+
+1. **Welcome**: a live demo of the filename parser cleaning up real-world names.
+2. **Downloads**: suggests where new episodes probably land (Telegram and its forks, torrent clients, `~/Downloads`), with a video count on each, or lets you browse.
+3. **Library**: suggests mounted drives and video folders, showing free space. You can also choose "Leave files where they are" to skip moving.
+4. **Player**: lists the players you have installed (VLC tracks progress automatically), plus a ready check for VLC history, `ffprobe` and `ffmpegthumbnailer`.
+5. **Reveal**: a quick scan that shows which shows it found, then you start watching.
+
+You can run it again from the ⚙ button in the header, or with `upnext --setup`. Your choices are saved to `~/.config/upnext/config.json`:
 
 ```json
 {
@@ -50,7 +58,7 @@ The first run writes `~/.config/upnext/config.json`:
 
 Progress lives in `~/.local/share/upnext/state.json`.
 
-`upnext --list` prints the same overview in the terminal. Press `Ctrl+R` (or `F5`) to rescan.
+`upnext --list` prints the same overview in the terminal, and `upnext --setup` reopens setup. Press `Ctrl+R` (or `F5`) to rescan.
 
 ## License
 

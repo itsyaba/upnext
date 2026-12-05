@@ -78,6 +78,7 @@ struct Ui {
     detail: Rc<RefCell<Option<Detail>>>,
     inner: Rc<RefCell<Inner>>,
     monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
+    folder_monitors: Rc<RefCell<Vec<gio::FileMonitor>>>,
 }
 
 // ───────────────────────── widget helpers ─────────────────────────
@@ -93,7 +94,7 @@ fn tracking(classes: &[&str]) -> i32 {
     0
 }
 
-fn label(text: &str, classes: &[&str]) -> gtk::Label {
+pub(crate) fn label(text: &str, classes: &[&str]) -> gtk::Label {
     let l = gtk::Label::builder().label(text).xalign(0.0).build();
     let px = tracking(classes);
     if px > 0 {
@@ -109,7 +110,7 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
-fn wlabel(text: &str, classes: &[&str]) -> gtk::Label {
+pub(crate) fn wlabel(text: &str, classes: &[&str]) -> gtk::Label {
     let l = gtk::Label::builder().label(text).xalign(0.0).wrap(true).wrap_mode(pango::WrapMode::WordChar).build();
     for c in classes {
         l.add_css_class(c);
@@ -117,7 +118,7 @@ fn wlabel(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
-fn chip(text: &str, extra: &[&str]) -> gtk::Label {
+pub(crate) fn chip(text: &str, extra: &[&str]) -> gtk::Label {
     let l = label(text, &["chip", "mono"]);
     for c in extra {
         l.add_css_class(c);
@@ -132,14 +133,14 @@ fn bx(o: gtk::Orientation, spacing: i32, classes: &[&str]) -> gtk::Box {
     }
     b
 }
-fn vbox(spacing: i32, classes: &[&str]) -> gtk::Box {
+pub(crate) fn vbox(spacing: i32, classes: &[&str]) -> gtk::Box {
     bx(gtk::Orientation::Vertical, spacing, classes)
 }
-fn hbox(spacing: i32, classes: &[&str]) -> gtk::Box {
+pub(crate) fn hbox(spacing: i32, classes: &[&str]) -> gtk::Box {
     bx(gtk::Orientation::Horizontal, spacing, classes)
 }
 
-fn button(icon: Option<&str>, text: &str, classes: &[&str]) -> gtk::Button {
+pub(crate) fn button(icon: Option<&str>, text: &str, classes: &[&str]) -> gtk::Button {
     let b = gtk::Button::new();
     match (icon, text.is_empty()) {
         (Some(i), true) => b.set_icon_name(i),
@@ -199,7 +200,7 @@ fn durations(files: &[VFile]) -> HashMap<String, u64> {
     files.iter().map(|f| (f.pkey.clone(), f.dur)).collect()
 }
 
-fn gb(bytes: u64) -> String {
+pub(crate) fn gb(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / 1024f64.powi(3))
 }
 
@@ -257,6 +258,9 @@ impl Ui {
         refresh.set_tooltip_text(Some("Rescan (Ctrl+R)"));
         let downloads = button(Some("folder-download-symbolic"), "", &["glass-icon"]);
         downloads.set_tooltip_text(Some("Open downloads folder"));
+        let setup = button(Some("emblem-system-symbolic"), "", &["glass-icon"]);
+        setup.set_tooltip_text(Some("Setup: folders and player"));
+        hb.pack_end(&setup);
         hb.pack_end(&refresh);
         hb.pack_start(&downloads);
 
@@ -305,11 +309,18 @@ impl Ui {
             detail: Rc::default(),
             inner: Rc::new(RefCell::new(Inner { st: State::load(), ..Default::default() })),
             monitors: Rc::default(),
+            folder_monitors: Rc::default(),
         };
 
         let u = ui.clone();
         refresh.connect_clicked(move |_| u.rescan());
         downloads.connect_clicked(|_| open_folder(&cfg().downloads));
+        let (u, w) = (ui.clone(), win.clone());
+        setup.connect_clicked(move |_| {
+            let Some(app) = w.application().and_downcast::<adw::Application>() else { return };
+            let u = u.clone();
+            crate::onboard::show(&app, Some(w.upcast_ref()), move || u.reconfigure());
+        });
         let act = gio::SimpleAction::new("refresh", None);
         let u = ui.clone();
         act.connect_activate(move |_, _| u.rescan());
@@ -329,14 +340,38 @@ impl Ui {
             m.connect_changed(move |_, _, _, _| u.later("vlc", 1, Ui::on_vlc));
             ui.monitors.borrow_mut().push(m);
         }
+        ui.watch_folders();
+        (ui, win)
+    }
+
+    fn watch_folders(&self) {
+        let mut mons = self.folder_monitors.borrow_mut();
+        for m in mons.drain(..) {
+            m.cancel();
+        }
         for dir in cfg().sources() {
             if let Ok(m) = gio::File::for_path(dir).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) {
-                let u = ui.clone();
+                let u = self.clone();
                 m.connect_changed(move |_, _, _, _| u.later("scan", 5, Ui::rescan));
-                ui.monitors.borrow_mut().push(m);
+                mons.push(m);
             }
         }
-        (ui, win)
+    }
+
+    /// Setup changed the folders or player: watch the new folders and rescan from scratch.
+    fn reconfigure(&self) {
+        self.watch_folders();
+        {
+            let mut i = self.inner.borrow_mut();
+            i.files = None;
+            i.animated = false;
+        }
+        self.nav.pop_to_tag("home");
+        if self.inner.borrow().scanning {
+            self.later("scan", 2, Ui::rescan);
+        } else {
+            self.rescan();
+        }
     }
 
     fn later(&self, name: &'static str, secs: u32, f: fn(&Ui)) {
@@ -563,10 +598,9 @@ impl Ui {
                 .icon_name("video-x-generic-symbolic")
                 .title("Nothing to watch yet")
                 .description(glib::markup_escape_text(&format!(
-                    "Up Next looks in {} and {}.\nChange the folders in {}",
+                    "Up Next looks in {} and {}.\nPick different folders with the ⚙ button up top.",
                     cfg().downloads.display(),
                     cfg().library.display(),
-                    crate::config::config_file().display()
                 )))
                 .vexpand(true)
                 .build();
@@ -910,7 +944,7 @@ impl Ui {
                 groups.push((mv.name.clone(), tint(&mv.entry.pkey), mv.strays.clone(), cfg().library.clone(), art.tile(mv.strays.first())));
             }
         }
-        if groups.is_empty() || !cfg().library.is_dir() {
+        if groups.is_empty() || !cfg().can_move() {
             return None;
         }
         let total: u64 = groups.iter().flat_map(|g| &g.2).map(|f| f.size).sum();
@@ -1024,7 +1058,7 @@ impl Ui {
             b.connect_clicked(move |_| play(&rest));
             actions.append(&b);
         }
-        if !sh.strays.is_empty() && cfg().library.is_dir() {
+        if !sh.strays.is_empty() && cfg().can_move() {
             let b = button(Some("drive-harddisk-symbolic"), "Move to library", &["btn-glass"]);
             b.set_tooltip_text(Some(&format!("{} file(s) → {}", sh.strays.len(), sh.target.display())));
             let (u, n, f, t) = (self.clone(), sh.name.clone(), sh.strays.clone(), sh.target.clone());
@@ -1270,8 +1304,13 @@ fn grid() -> gtk::FlowBox {
         .build()
 }
 
-pub fn run() -> glib::ExitCode {
-    let app = adw::Application::builder().application_id(APP_ID).build();
+/// `setup`: show setup even if it has run before (`upnext --setup`).
+pub fn run(setup: bool) -> glib::ExitCode {
+    let mut flags = gio::ApplicationFlags::empty();
+    if std::env::var_os("UPNEXT_SNAPSHOT").is_some() || std::env::var_os("UPNEXT_SETUP_SNAPSHOT").is_some() {
+        flags |= gio::ApplicationFlags::NON_UNIQUE; // dev snapshots run beside a normal instance
+    }
+    let app = adw::Application::builder().application_id(APP_ID).flags(flags).build();
     app.connect_startup(|_| {
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
         let css = gtk::CssProvider::new();
@@ -1280,11 +1319,24 @@ pub fn run() -> glib::ExitCode {
             gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
         }
     });
-    app.connect_activate(|app| {
+    app.connect_activate(move |app| {
         if let Some(w) = app.active_window() {
             w.present();
             return;
         }
+        if setup || crate::config::first_run() {
+            let a = app.clone();
+            crate::onboard::show(app, None, move || open_main(&a));
+            return;
+        }
+        open_main(app);
+    });
+    let argv0 = std::env::args().next().unwrap_or_default();
+    app.run_with_args(&[argv0])
+}
+
+fn open_main(app: &adw::Application) {
+    {
         let (ui, win) = Ui::new(app);
         win.present();
         ui.rescan();
@@ -1309,7 +1361,5 @@ pub fn run() -> glib::ExitCode {
                 });
             });
         }
-    });
-    let argv0 = std::env::args().next().unwrap_or_default();
-    app.run_with_args(&[argv0])
+    }
 }

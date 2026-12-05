@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock, RwLock};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Config {
@@ -48,21 +48,27 @@ impl Default for Config {
 }
 
 impl Config {
+    /// The saved config. Before setup has run this is just the defaults; nothing is written.
     fn load() -> Config {
         let path = config_file();
-        if let Ok(txt) = std::fs::read_to_string(&path) {
-            match serde_json::from_str(&txt) {
-                Ok(c) => return c,
-                Err(e) => eprintln!("upnext: ignoring invalid {}: {e}", path.display()),
-            }
-            return Config::default();
-        }
-        let c = Config::default();
+        let Ok(txt) = std::fs::read_to_string(&path) else { return Config::default() };
+        serde_json::from_str(&txt).unwrap_or_else(|e| {
+            eprintln!("upnext: ignoring invalid {}: {e}", path.display());
+            Config::default()
+        })
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        let path = config_file();
         if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-            let _ = std::fs::write(&path, serde_json::to_string_pretty(&c).unwrap_or_default());
+            std::fs::create_dir_all(dir)?;
         }
-        c
+        std::fs::write(&path, serde_json::to_string_pretty(self).unwrap_or_default())
+    }
+
+    /// Whether downloads and library are separate places, so "Move to library" makes sense.
+    pub fn can_move(&self) -> bool {
+        self.downloads != self.library && self.library.is_dir()
     }
 
     pub fn sources(&self) -> Vec<&Path> {
@@ -77,12 +83,24 @@ impl Config {
     }
 
     pub fn in_downloads(&self, p: &Path) -> bool {
-        p.starts_with(&self.downloads)
+        self.downloads != self.library && p.starts_with(&self.downloads)
     }
 }
 
-static CONFIG: LazyLock<Config> = LazyLock::new(Config::load);
+static CONFIG: LazyLock<RwLock<Arc<Config>>> = LazyLock::new(|| RwLock::new(Arc::new(Config::load())));
 
-pub fn cfg() -> &'static Config {
-    &CONFIG
+pub fn cfg() -> Arc<Config> {
+    CONFIG.read().unwrap().clone()
+}
+
+/// Save a new config and make it the live one.
+pub fn set(c: Config) -> std::io::Result<()> {
+    c.save()?;
+    *CONFIG.write().unwrap() = Arc::new(c);
+    Ok(())
+}
+
+/// No config file yet: this is a first run and setup should be shown.
+pub fn first_run() -> bool {
+    !config_file().exists()
 }
