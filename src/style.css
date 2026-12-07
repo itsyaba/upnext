@@ -124,6 +124,7 @@ flowboxchild { padding: 0; background: none; }
   border: 1px solid rgba(255, 255, 255, 0.18);
 }
 .watch-toggle:hover { color: white; background-color: rgba(0, 0, 0, 0.75); }
+.delete-toggle:hover { background-color: #c0392b; border-color: transparent; }
 .watch-toggle.on { background-color: white; color: @ink; border-color: transparent; }
 
 .is-watched .tile-img { filter: brightness(0.5) saturate(0.4); }

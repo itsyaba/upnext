@@ -879,6 +879,9 @@ impl Ui {
         fr.add_css_class("tile-frame");
         layer(&fr, "tile-scrim");
         fr.add_overlay(&self.watch_toggle(e));
+        if e.file().is_some() {
+            fr.add_overlay(&self.delete_button(&mv.name, e.files.clone()));
+        }
         let pb = button(Some("media-playback-start-symbolic"), "", &["tile-play"]);
         pb.set_halign(gtk::Align::Center);
         pb.set_valign(gtk::Align::Center);
@@ -1129,6 +1132,11 @@ impl Ui {
                 Box::new(move || u.reset(k.clone()))
             }),
             ("folder-open-symbolic", "Open folder", Box::new(move || open_folder(&folder))),
+            ("user-trash-symbolic", "Delete files…", {
+                let (u, n) = (self.clone(), sh.name.clone());
+                let files: Vec<VFile> = sh.list.iter().flat_map(|e| e.files.clone()).collect();
+                Box::new(move || u.confirm_delete(&n, files.clone()))
+            }),
         ];
         for (icon, text, f) in items {
             let b = button(Some(icon), text, &["flat"]);
@@ -1190,6 +1198,9 @@ impl Ui {
         }
         fr.add_overlay(&top);
         fr.add_overlay(&self.watch_toggle(e));
+        if e.file().is_some() {
+            fr.add_overlay(&self.delete_button(&format!("{} {}", sh.name, e.code()), e.files.clone()));
+        }
 
         if e.file().is_some() {
             let rest = sh.list[i..].to_vec();
@@ -1232,6 +1243,64 @@ impl Ui {
         meta.set_size_request(280, -1);
         card.append(&meta);
         card
+    }
+
+    // ── deleting ──
+
+    fn delete_button(&self, what: &str, files: Vec<VFile>) -> gtk::Button {
+        let b = button(Some("user-trash-symbolic"), "", &["watch-toggle", "delete-toggle"]);
+        b.set_tooltip_text(Some("Delete file"));
+        b.set_halign(gtk::Align::Start);
+        b.set_valign(gtk::Align::End);
+        b.set_margin_start(10);
+        b.set_margin_bottom(10);
+        let (u, w) = (self.clone(), what.to_string());
+        b.connect_clicked(move |_| u.confirm_delete(&w, files.clone()));
+        b
+    }
+
+    /// Ask first; only a "Delete" response touches the disk.
+    fn confirm_delete(&self, what: &str, mut files: Vec<VFile>) {
+        let mut seen = HashSet::new();
+        files.retain(|f| seen.insert(f.path.clone()));
+        if files.is_empty() {
+            return self.toast("No files on disk to delete");
+        }
+        let size: u64 = files.iter().map(|f| f.size).sum();
+        let mut body = format!(
+            "{} file{} ({}) will be permanently deleted from your drive. This can't be undone.",
+            files.len(),
+            if files.len() == 1 { "" } else { "s" },
+            gb(size)
+        );
+        for f in files.iter().take(3) {
+            body += &format!("\n• {}", f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+        }
+        if files.len() > 3 {
+            body += &format!("\n… and {} more", files.len() - 3);
+        }
+        let dlg = adw::AlertDialog::new(Some(&format!("Delete {what}?")), Some(&body));
+        dlg.add_responses(&[("cancel", "Cancel"), ("delete", "Delete")]);
+        dlg.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        dlg.set_default_response(Some("cancel"));
+        dlg.set_close_response("cancel");
+        let u = self.clone();
+        dlg.connect_response(None, move |_, resp| {
+            if resp != "delete" {
+                return;
+            }
+            let files = files.clone();
+            let u = u.clone();
+            glib::spawn_future_local(async move {
+                match gio::spawn_blocking(move || library::delete_files(&files)).await {
+                    Ok((n, errs)) if errs.is_empty() => u.toast(&format!("Deleted {n} file{}", if n == 1 { "" } else { "s" })),
+                    Ok((n, errs)) => u.toast(&format!("Deleted {n}, {} failed ({})", errs.len(), errs[0])),
+                    Err(_) => u.toast("Delete failed"),
+                }
+                u.rescan();
+            });
+        });
+        dlg.present(Some(&self.nav));
     }
 
     // ── moving ──

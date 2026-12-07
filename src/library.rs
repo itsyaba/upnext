@@ -466,6 +466,19 @@ pub fn cli_list() {
     }
 }
 
+/// Permanently delete files. Returns (deleted, error messages).
+pub fn delete_files(files: &[VFile]) -> (usize, Vec<String>) {
+    let (mut deleted, mut errs) = (0, vec![]);
+    for f in files {
+        match std::fs::remove_file(&f.path) {
+            Ok(()) => deleted += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => deleted += 1,
+            Err(e) => errs.push(format!("{}: {e}", f.path.display())),
+        }
+    }
+    (deleted, errs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
