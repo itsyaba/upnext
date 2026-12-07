@@ -47,6 +47,7 @@ static NXNN: LazyLock<Regex> = LazyLock::new(|| re(r"\b(\d{1,2})x(\d{2,3})\b"));
 static EPWORD: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(?i)(?:\bS(?:eason)? ?(\d{1,2}) )?\bEp(?:isode)?[ -]?(\d{1,3})\b(?: ?S(\d{1,2})\b)?")
 });
+static BARE_E: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\bE(\d{1,3})\b"));
 static LEAD_SXX: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^S(\d{1,2}) ?[ -] ?(\d{1,3})\b(.+)$"));
 static DASH_NUM: LazyLock<Regex> = LazyLock::new(|| re(r"^(.+?) - (\d{1,3})\b(.*)$"));
 
@@ -115,6 +116,13 @@ pub fn parse(filename: &str, folder: &str) -> Option<Parsed> {
         let (show, title) = if before.trim().is_empty() { (after, "") } else { (before, after) };
         let season = c.get(1).or(c.get(3)).map(|m| m.as_str());
         return episode(show, season, &c[2], title, folder);
+    }
+    // "Magi The Adventures of Sinbad E02 Title" (no season)
+    if let Some(c) = BARE_E.captures(&s) {
+        let m = c.get(0)?;
+        if !s[..m.start()].trim().is_empty() {
+            return episode(&s[..m.start()], None, &c[1], &s[m.end()..], folder);
+        }
     }
     // "Show - 05"
     if let Some(c) = DASH_NUM.captures(&s) {
@@ -190,6 +198,14 @@ mod tests {
         assert_eq!(ep("S03_13_Fire_Force_720p_HEVC_10bit_Opus_Dual_T4TSA_cc.mkv"), ("Fire Force".into(), 3, 13, "".into()));
         assert_eq!(ep("S03-11 Fire force [Dual] [720p] T4TSA.cc.mkv"), ("Fire force".into(), 3, 11, "".into()));
         assert_eq!(norm("Fire Force"), norm("Fire force"));
+    }
+
+    #[test]
+    fn bare_episode_number() {
+        let a = ep("Magi   The Adventures of Sinbad E02   Sinbad the [T4TSA.cc].mkv");
+        assert_eq!((a.0.as_str(), a.1, a.2), ("Magi The Adventures of Sinbad", 1, 2));
+        assert_eq!(a.3, "Sinbad the");
+        assert_eq!(ep("Magi   The Adventures of Sinbad E13   Magi [Yabok[T4TSA.cc].mkv").2, 13);
     }
 
     #[test]
